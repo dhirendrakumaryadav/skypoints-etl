@@ -11,6 +11,7 @@ from .pipeline import run
 
 
 def iso_date(value):
+    """Require one date format so the pipeline can compare dates reliably."""
     try:
         parsed = date.fromisoformat(value)
         if parsed.isoformat() == value:
@@ -21,6 +22,7 @@ def iso_date(value):
 
 
 def main():
+    """Turn terminal arguments into a pipeline run and report its result."""
     parser = argparse.ArgumentParser(description="Load a SkyPoints batch and refresh its country tables.")
     parser.add_argument("--db", default="skypoints.db", help="SQLite output path")
     parser.add_argument("--feed-date", required=True, type=iso_date, help="source delivery date")

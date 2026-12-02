@@ -20,6 +20,7 @@ REDEMPTION_KEYS = ("partner", "txn_id")
 
 
 def run(database, feed_date, as_of, profiles, redemptions):
+    """Load and publish a delivery in one transaction so a failure leaves no partial update."""
     with closing(sqlite3.connect(database, timeout=30)) as db:
         db.executescript(SCHEMA.read_text(encoding="utf-8"))
         with db:
@@ -46,10 +47,12 @@ def run(database, feed_date, as_of, profiles, redemptions):
 
 
 def count(db, table):
+    """Read row totals from the database for the summary shown after a run."""
     return db.execute(f"SELECT count(*) FROM {table}").fetchone()[0]
 
 
 def load_file(db, source, path, feed_date):
+    """Skip repeat files and save incoming rows before checking them for errors."""
     with path.open("rb") as binary:
         digest = hashlib.file_digest(binary, "sha256").hexdigest()
         binary.seek(0)
@@ -83,6 +86,7 @@ def load_file(db, source, path, feed_date):
 
 
 def load_redemptions(db, origin, raw, feed_date):
+    """Handle transactions separately so one bad item need not block the other items."""
     member_key, items = redemption_envelope(raw, feed_date)
     for number, item in enumerate(items, 1):
         try:
@@ -93,10 +97,12 @@ def load_redemptions(db, origin, raw, feed_date):
 
 
 def reject(db, origin, item, error):
+    """Save where a rejected record came from and why it failed."""
     db.execute("INSERT INTO rejected_record VALUES (?, ?, ?, ?)", (*origin, item, str(error)))
 
 
 def record_version(db, origin, feed_date, values, keys, history, current):
+    """Keep accepted history and stop duplicates or late files from changing the current row."""
     version_key = (*(values[key] for key in keys), feed_date)
     payload = json.dumps(values, sort_keys=True)
     where = " AND ".join(f"{key} = ?" for key in (*keys, "feed_date"))
@@ -124,6 +130,7 @@ def record_version(db, origin, feed_date, values, keys, history, current):
 
 
 def publish(db, as_of):
+    """Refresh age and staleness and move affected profiles into the right country tables."""
     # Capture the keys before assigning the reporting date to staging.
     db.execute("CREATE TEMP TABLE publish_key (member_key TEXT PRIMARY KEY) WITHOUT ROWID")
     db.execute(

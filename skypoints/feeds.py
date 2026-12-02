@@ -46,6 +46,7 @@ COUNTRY_ALIASES = {"AU": "AUS", "PHIL": "PHL"}
 
 
 def profile_rows(stream, source):
+    """Read the right columns for each source and keep row numbers for error reports."""
     if source == "global":
         lines = enumerate(stream, 1)
         _, header = next(lines, (0, ""))
@@ -69,6 +70,7 @@ def profile_rows(stream, source):
 
 
 def clean_text(value, field, limit, required=False):
+    """Apply the same rules for blanks, required values, and length to every text field."""
     if value is None or (isinstance(value, str) and not value.strip()):
         if required:
             raise InvalidRecord(f"{field} is required")
@@ -82,6 +84,7 @@ def clean_text(value, field, limit, required=False):
 
 
 def parse_date(value, field, pattern, required=False):
+    """Validate dates in the source format and store them in one format for comparisons."""
     if value is None or value == "":
         if required:
             raise InvalidRecord(f"{field} is required")
@@ -105,6 +108,7 @@ def parse_date(value, field, pattern, required=False):
 
 
 def format_date(value, pattern):
+    """Rebuild a date in the expected format so the parser can check the original text."""
     # Explicit padding also works for years below 1000 on every OS.
     if pattern == "%Y-%m-%d":
         return value.isoformat()
@@ -114,10 +118,12 @@ def format_date(value, pattern):
 
 
 def member_key(source, member_id):
+    """Keep members from separate sources distinct when their IDs happen to match."""
     return f"{source}:{member_id}"
 
 
 def normalize_profile(raw, source, feed_date, fields):
+    """Turn different profile layouts into one checked row the database can store."""
     if source == "global":
         parts = raw.split("|")
         if parts[:2] != ["", "D"]:
@@ -156,6 +162,7 @@ def normalize_profile(raw, source, feed_date, fields):
 
 
 def unique_json_object(pairs):
+    """Reject duplicate JSON keys before a later value can silently replace an earlier one."""
     result = {}
     for key, value in pairs:
         if key in result:
@@ -165,6 +172,7 @@ def unique_json_object(pairs):
 
 
 def reject_json_constant(_value):
+    """Stop the decoder from accepting special values like NaN or Infinity."""
     raise InvalidRecord("non-finite JSON number")
 
 
@@ -172,6 +180,7 @@ REDEMPTION_JSON = json.JSONDecoder(object_pairs_hook=unique_json_object, parse_c
 
 
 def redemption_rows(stream, suffix):
+    """Give the loader numbered records from both whole JSON files and JSON Lines."""
     if suffix.lower() in (".jsonl", ".ndjson"):
         for line_number, line in enumerate(stream, 1):
             if line.strip():
@@ -184,6 +193,7 @@ def redemption_rows(stream, suffix):
 
 
 def redemption_envelope(raw, feed_date):
+    """Check the shared member and delivery date before handling individual transactions."""
     try:
         envelope = REDEMPTION_JSON.decode(raw)
     except InvalidRecord:
@@ -200,6 +210,7 @@ def redemption_envelope(raw, feed_date):
 
 
 def normalize_redemption(item, key, feed_date):
+    """Check one miles transaction and turn it into a row linked to the member key."""
     if not isinstance(item, dict):
         raise InvalidRecord("redemption must be a JSON object")
     miles = item.get("miles_redeemed")
